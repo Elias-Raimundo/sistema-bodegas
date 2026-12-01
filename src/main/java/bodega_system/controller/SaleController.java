@@ -45,10 +45,6 @@ public class SaleController {
     @Transactional
     public ResponseEntity<?> create(@RequestBody Sale input, HttpServletRequest req) {
 
-        // Una venta hecha sin conexión ya se cobró: al sincronizarla no se
-        // rechaza por falta de stock (puede quedar en negativo, igual que en mesas).
-        boolean offline = bodega_system.config.OfflineTime.isOffline(req);
-
         // Armamos una venta NUEVA copiando solo lo que el cliente puede elegir:
         // qué productos, cuántos, descuento, cliente y formas de pago.
         // Precios, costos, totales y fecha los calcula siempre el servidor.
@@ -109,11 +105,8 @@ public class SaleController {
                 if (!product.getCompany().getId().equals(companyId)){
                     throw new RuntimeException("Producto no autorizado");
                 }
-                if (!offline && product.getStock() < item.getQuantity()){
-                    throw new RuntimeException(
-                        "Stock insuficiente para " + product.getName()
-                    );
-                }
+                // Se permite vender aunque el stock quede en cero o negativo
+                // (igual que en mesas: el stock no siempre está bien cargado).
 
                 product.setStock(product.getStock() - item.getQuantity());
                 productRepository.save(product);
@@ -148,14 +141,8 @@ public class SaleController {
                         throw new RuntimeException("Ingrediente no autorizado");
                     }
 
-                    double stockToDiscount =
-                            ingredient.getQuantity() * item.getQuantity();
-
-                    if (!offline && product.getStock() < stockToDiscount) {
-                        throw new RuntimeException(
-                            "Stock insuficiente para " + product.getName()
-                        );
-                    }
+                    // Se permite aunque el stock del ingrediente quede
+                    // en cero o negativo.
                 }
 
                 for (PreparedProductIngredient ingredient : prepared.getIngredients()) {
